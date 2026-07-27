@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>中川分団 管轄判別ツール</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 12px; background: #f0f2f5; color: #333; }
+  h1 { font-size: 1.1rem; text-align: center; margin: 4px 0 12px; color: #1a365d; }
+  
+  /* 検索ボックス */
+  .search-box { width: 100%; padding: 12px; font-size: 1rem; border: 2px solid #2b6cb0; border-radius: 8px; margin-bottom: 12px; outline: none; }
+  
+  /* 判定結果カード */
+  .result-card { padding: 14px; border-radius: 8px; text-align: center; font-weight: bold; font-size: 1.2rem; margin-bottom: 12px; display: none; }
+  .rank-A { background: #fed7d7; color: #9b2c2c; border: 2px solid #e53e3e; }
+  .rank-B { background: #ebf8ff; color: #2c5282; border: 2px solid #3182ce; }
+  .rank-OUT { background: #edf2f7; color: #4a5568; border: 2px solid #cbd5e0; }
+
+  /* 五十音タブ */
+  .tab-container { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; justify-content: center; }
+  .tab-btn { padding: 6px 10px; font-size: 0.85rem; border: 1px solid #cbd5e0; background: #fff; border-radius: 4px; font-weight: bold; color: #2d3748; cursor: pointer; }
+  .tab-btn.active { background: #2b6cb0; color: #fff; border-color: #2b6cb0; }
+
+  /* 町名ボタン一覧 */
+  .list-title { font-size: 0.85rem; font-weight: bold; color: #4a5568; margin: 8px 0 4px; }
+  .town-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-height: 340px; overflow-y: auto; padding: 2px; }
+  .town-btn { padding: 10px 6px; font-size: 0.85rem; border: 1px solid #cbd5e0; background: #fff; border-radius: 6px; text-align: center; cursor: pointer; word-break: break-all; }
+  .town-btn:active { background: #e2e8f0; }
+  
+  /* バッジ標記 */
+  .badge { display: inline-block; font-size: 0.7rem; padding: 2px 4px; border-radius: 3px; margin-left: 4px; vertical-align: middle; }
+  .badge-A { background: #e53e3e; color: #fff; }
+  .badge-B { background: #3182ce; color: #fff; }
+  .badge-OUT { background: #718096; color: #fff; }
+</style>
+</head>
+<body>
+
+<h1>🚒 中川分団 管轄地区判別</h1>
+
+<!-- 直接入力・検索 -->
+<input type="text" id="searchInput" class="search-box" placeholder="🔍 町名を入力（例: 中野町2丁目、青野町）" oninput="onSearchInput()">
+
+<!-- 結果表示エリア -->
+<div id="resultBox" class="result-card"></div>
+
+<!-- 五十音タブ -->
+<div class="tab-container" id="tabContainer"></div>
+
+<!-- 町名一覧リスト -->
+<div class="list-title" id="listTitle">町名を選択してください</div>
+<div class="town-grid" id="townGrid"></div>
+
+<script>
+// データ定義（かな, 正式表記, 区分：A=1次, B=2次, OUT=管轄外）
+const masterData = [
+  // あ行
+  {kana:"あおきちょう", name:"青木町", type:"B"},
+  {kana:"あおのちょう", name:"青野町", type:"OUT"},
+  {kana:"あおはかちょう", name:"青墓町", type:"OUT"},
+  {kana:"あおやなぎちょう", name:"青柳町", type:"OUT"},
+  {kana:"あかさかしんでん", name:"赤坂新田", type:"B"},
+  {kana:"あかさかだいもん", name:"赤坂大門", type:"B"},
+  {kana:"あかさかちょう", name:"赤坂町", type:"B"},
+  {kana:"あかさかしんまち", name:"赤坂新町", type:"B"},
+  {kana:"あかばなちょう", name:"赤花町", type:"A"},
+  {kana:"あさくさ", name:"浅草", type:"OUT"},
+  {kana:"あさなか", name:"浅中", type:"OUT"},
+  {kana:"あさひまち", name:"旭町", type:"OUT"},
+  {kana:"あやのちょう", name:"綾野町", type:"OUT"},
+  {kana:"あらおちょう", name:"荒尾町", type:"OUT"},
+  {kana:"いけじりちょう", name:"池尻町", type:"B"},
+  {kana:"いままち", name:"今宿", type:"B"},
+  {kana:"えだごう", name:"枝郷", type:"B"},
+  {kana:"おおしまちょう", name:"大島町", type:"B"},
+  {kana:"おおむら", name:"大村", type:"B"},
+  {kana:"おおむらちょう", name:"大村町", type:"B"},
+  // か行
+  {kana:"かいぞねちょう", name:"貝曽根町", type:"A"},
+  {kana:"かいほつちょう", name:"開発町", type:"B"},
+  {kana:"かがの", name:"加賀野", type:"B"},
+  {kana:"かさぎちょう", name:"笠木町", type:"B"},
+  {kana:"かさぬいちょう", name:"笠縫町", type:"B"},
+  {kana:"かみいしづちょう", name:"上石津町", type:"OUT"},
+  {kana:"かわぐち", name:"河間町", type:"B"},
+  {kana:"きたがたちょう", name:"北方町", type:"A"},
+  {kana:"きたきりいしちょう", name:"北切石町", type:"OUT"},
+  {kana:"くるわまち", name:"郭町", type:"OUT"},
+  {kana:"こうふくじちょう", name:"興福地町", type:"B"},
+  {kana:"この", name:"小野", type:"B"},
+  // さ行
+  {kana:"さかしたちょう", name:"坂下町", type:"A"},
+  {kana:"さんぼんぎ", name:"三本木", type:"B"},
+  {kana:"さんぼnぎちょう", name:"三本木町", type:"B"},
+  {kana:"しずさとちょう", name:"静里町", type:"OUT"},
+  {kana:"しゅくじちょう", name:"宿地町", type:"B"},
+  {kana:"しんかいちょう", name:"新開町", type:"B"},
+  {kana:"しんめい", name:"神明", type:"B"},
+  {kana:"すのまたちょう", name:"墨俣町", type:"OUT"},
+  {kana:"すがの", name:"菅野", type:"B"},
+  {kana:"そうどうじまちょう", name:"草道島町", type:"B"},
+  {kana:"そねちょう", name:"曽根町", type:"A"},
+  // た行
+  {kana:"たぎしまちょう", name:"多芸島町", type:"OUT"},
+  {kana:"つむらちょう", name:"津村町", type:"B"},
+  {kana:"つるみちょう", name:"鶴見町", type:"B"},
+  // な行
+  {kana:"なかがわちょう", name:"中川町", type:"A"},
+  {kana:"なかのちょう1", name:"中野町1丁目", type:"B"},
+  {kana:"なかのちょう2", name:"中野町2丁目", type:"A"},
+  {kana:"なかのちょう3", name:"中野町3丁目", type:"A"},
+  {kana:"なかのちょう4", name:"中野町4丁目", type:"A"},
+  {kana:"なかのちょう5", name:"中野町5丁目", type:"A"},
+  {kana:"なかのえ", name:"中ノ江", type:"B"},
+  {kana:"ながまつちょう", name:"長松町", type:"OUT"},
+  {kana:"のぎのもりちょう", name:"禾森町", type:"OUT"},
+  // は行
+  {kana:"はす", name:"波須", type:"B"},
+  {kana:"はやしまち", name:"林町", type:"B"},
+  {kana:"ひがしちょう", name:"東町", type:"B"},
+  {kana:"ひるいちょう", name:"昼飯町", type:"OUT"},
+  {kana:"ふなまち", name:"船町", type:"OUT"},
+  // ま行
+  {kana:"まきしんでん", name:"万石", type:"B"},
+  {kana:"みどりえん", name:"緑園", type:"B"},
+  {kana:"みとりちょう1", name:"見取町1丁目", type:"B"},
+  {kana:"みとりちょう2", name:"見取町2丁目", type:"B"},
+  {kana:"みなみいちはし", name:"南市橋町", type:"B"},
+  {kana:"みなみいっしき1", name:"南一色町第1", type:"B"},
+  {kana:"みなみいっしき2", name:"南一色町第2", type:"B"},
+  {kana:"みなみほほちょう", name:"南頬町", type:"OUT"},
+  {kana:"みつづかちょう", name:"三塚町", type:"B"},
+  {kana:"みつやちょう", name:"三津屋町", type:"A"},
+  {kana:"むろまち", name:"室町", type:"OUT"},
+  {kana:"むろむらちょう1", name:"室村町1丁目", type:"B"},
+  {kana:"むろむらちょう2", name:"室村町2丁目", type:"B"},
+  {kana:"むろむらちょう3", name:"室村町3丁目", type:"B"},
+  // や行
+  {kana:"やしまちょう", name:"八島町", type:"B"},
+  {kana:"やみちちょう", name:"矢道町", type:"OUT"},
+  {kana:"やすいちょう", name:"安井町", type:"OUT"},
+  // ら行・わ行
+  {kana:"りょうけちょう", name:"領家町", type:"A"},
+  {kana:"にしのかわちょう", name:"西之川町", type:"A"},
+  {kana:"がくでんちょう", name:"楽田町", type:"A"},
+  {kana:"わごうしんまち", name:"和合新町", type:"B"},
+  {kana:"わごうほんまち", name:"和合本町", type:"B"},
+  {kana:"わかもりちょう", name:"若森町", type:"OUT"}
+];
+
+// 五十音グループ定義
+const rowGroups = {
+  "すべて": masterData,
+  "あ行": masterData.filter(d => /^[あ-お]/.test(d.kana)),
+  "か行": masterData.filter(d => /^[か-こが-ご]/.test(d.kana)),
+  "さ行": masterData.filter(d => /^[さ-そざ-ぞ]/.test(d.kana)),
+  "た行": masterData.filter(d => /^[た-とだ-ど]/.test(d.kana)),
+  "な行": masterData.filter(d => /^[な-の]/.test(d.kana)),
+  "は行": masterData.filter(d => /^[は-ほば-ぼぱ-ぽ]/.test(d.kana)),
+  "ま行": masterData.filter(d => /^[ま-も]/.test(d.kana)),
+  "や行": masterData.filter(d => /^[や-よ]/.test(d.kana)),
+  "ら/わ": masterData.filter(d => /^[ら-ん]/.test(d.kana))
+};
+
+let currentTab = "すべて";
+
+// 初期化
+window.onload = function() {
+  renderTabs();
+  renderList(rowGroups["すべて"]);
+};
+
+// タブ作成
+function renderTabs() {
+  const container = document.getElementById('tabContainer');
+  Object.keys(rowGroups).forEach(row => {
+    const btn = document.createElement('button');
+    btn.className = `tab-btn ${row === currentTab ? 'active' : ''}`;
+    btn.innerText = row;
+    btn.onclick = () => {
+      currentTab = row;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('searchInput').value = '';
+      renderList(rowGroups[row]);
+    };
+    container.appendChild(btn);
+  });
+}
+
+// リスト描画
+function renderList(list) {
+  const grid = document.getElementById('townGrid');
+  grid.innerHTML = '';
+  document.getElementById('listTitle').innerText = `対象町名（${list.length}件）`;
+
+  list.sort((a,b) => a.kana.localeCompare(b.kana, 'ja')).forEach(item => {
+    const btn = document.createElement('div');
+    btn.className = 'town-btn';
+    
+    let badgeHtml = '';
+    if(item.type === 'A') badgeHtml = '<span class="badge badge-A">1次</span>';
+    else if(item.type === 'B') badgeHtml = '<span class="badge badge-B">2次</span>';
+    else badgeHtml = '<span class="badge badge-OUT">管轄外</span>';
+
+    btn.innerHTML = `${item.name} ${badgeHtml}`;
+    btn.onclick = () => {
+      selectTown(item.name, item.type);
+    };
+    grid.appendChild(btn);
+  });
+}
+
+// 町名選択時の判定
+function selectTown(name, type) {
+  document.getElementById('searchInput').value = name;
+  showResult(name, type);
+}
+
+// 検索入力時の処理
+function onSearchInput() {
+  const val = document.getElementById('searchInput').value.trim();
+  if(!val) {
+    document.getElementById('resultBox').style.display = 'none';
+    renderList(rowGroups[currentTab]);
+    return;
+  }
+
+  // 完全一致チェック
+  const match = masterData.find(d => d.name === val);
+  if(match) {
+    showResult(match.name, match.type);
+  } else {
+    // リストにない入力（例: 珍しい町名など）もすべて管轄外として判定
+    showResult(val, 'OUT');
+  }
+
+  // リストの絞り込み表示
+  const filtered = masterData.filter(d => d.name.includes(val) || d.kana.includes(val));
+  renderList(filtered);
+}
+
+// 結果描画
+function showResult(name, type) {
+  const box = document.getElementById('resultBox');
+  box.style.display = 'block';
+  if(type === 'A') {
+    box.className = 'result-card rank-A';
+    box.innerHTML = `🚨 1次出動<br><small style="font-size:0.9rem">${name}（中川地区）</small>`;
+  } else if(type === 'B') {
+    box.className = 'result-card rank-B';
+    box.innerHTML = `⚠️ 2次出動<br><small style="font-size:0.9rem">${name}</small>`;
+  } else {
+    box.className = 'result-card rank-OUT';
+    box.innerHTML = `ℹ️ 管轄外<br><small style="font-size:0.9rem">「${name}」は担当地区ではありません</small>`;
+  }
+}
+</script>
+</body>
+</html>
